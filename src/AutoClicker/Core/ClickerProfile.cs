@@ -84,4 +84,28 @@ public sealed class ClickerProfile
     /// Auslöser == Ziel ist.
     /// </summary>
     public bool BlockTrigger { get; set; } = true;
+
+    /// <summary>
+    /// Unabhängige Kopie des Profils. Alle Werte sind Basistypen oder unveränderliche
+    /// <see cref="InputKey"/>-Objekte (die geteilt werden dürfen) – die Kopie ist damit
+    /// tief genug und dient der Engine als unveränderlicher Schnappschuss beim Start.
+    /// </summary>
+    public ClickerProfile Clone() => new()
+    {
+        Name = Name,
+        Trigger = Trigger,
+        Target = Target,
+        Mode = Mode,
+        IntervalMs = IntervalMs,
+        UseCps = UseCps,
+        RandomizeEnabled = RandomizeEnabled,
+        RandomizePercent = RandomizePercent,
+        ClickType = ClickType,
+        RepeatMode = RepeatMode,
+        RepeatCount = RepeatCount,
+        PositionMode = PositionMode,
+        FixedX = FixedX,
+        FixedY = FixedY,
+        BlockTrigger = BlockTrigger,
+    };
 }

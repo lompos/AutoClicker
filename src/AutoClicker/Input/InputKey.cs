@@ -78,21 +78,27 @@ public sealed record InputKey(InputKeyKind Kind, int VirtualKey)
     // ---------------------------------------------------------------------------
 
     /// <summary>
-    /// Name der Taste über Windows (<see cref="NativeMethods.GetKeyNameText"/>, mit
-    /// Scan-Code + Extended-Bit aus <see cref="NativeMethods.MapVirtualKey"/>); wenn
-    /// Windows keinen Namen liefert, fällt die eigene deutsche Tabelle greift.
+    /// Deutscher Name der Taste: zuerst die eigene Tabelle (garantiert die deutschen
+    /// Namen wie "Leertaste", "Strg links", "Num 5" – GetKeyNameText liefert dafür
+    /// ROHKAPITAL-Namen wie "LEER", "STRG", "5 (ZEHNERTASTATUR)"); für unbekannte
+    /// Tasten (z. B. OEM-Tasten wie "ß", "#") wird Windows per
+    /// <see cref="NativeMethods.GetKeyNameText"/> gefragt; zuletzt "Taste 0x..".
     /// </summary>
     private static string KeyboardDisplayName(int vk)
     {
-        // MapVirtualKey setzt bei erweiterten Tasten bereits Bit 24 – genau das
-        // Extended-Bit, das GetKeyNameText im lParam erwartet.
-        uint scan = NativeMethods.MapVirtualKey((uint)vk, NativeMethods.MAPVK_VK_TO_VSC);
-        var sb = new StringBuilder(128);
-        int len = NativeMethods.GetKeyNameText(unchecked((int)scan), sb, sb.Capacity);
-        string? name = len > 0 ? sb.ToString() : null;
+        if (FallbackNames.TryGetValue((uint)vk, out string? germanName))
+        {
+            return germanName;
+        }
 
-        if (string.IsNullOrWhiteSpace(name))
-            name = FallbackName((uint)vk);
+        // GetKeyNameText erwartet ein echtes WM_KEYDOWN-lParam: Scan-Code in
+        // Bits 16-23, Extended-Kennzeichnung in Bit 24. (Reine Scan-Codes in
+        // Bits 0-15, wie in der Doku beschrieben, liefern in der Praxis leer zurück.)
+        uint scan = NativeMethods.MapVirtualKey((uint)vk, NativeMethods.MAPVK_VK_TO_VSC) & 0xFF;
+        int lParam = unchecked((int)((scan << 16) | (IsExtendedKey(vk) ? 0x0100_0000u : 0u)));
+        var sb = new StringBuilder(128);
+        int len = NativeMethods.GetKeyNameText(lParam, sb, sb.Capacity);
+        string? name = len > 0 ? sb.ToString().Trim() : null;
 
         return name ?? $"Taste 0x{vk:X2}";
     }
@@ -114,9 +120,6 @@ public sealed record InputKey(InputKeyKind Kind, int VirtualKey)
         >= 0xA6 and <= 0xB3 => true, // Browser-, Lautstärke- und Medientasten
         _ => false,
     };
-
-    /// <summary>Deutscher Fallback-Name, wenn GetKeyNameText nichts liefert.</summary>
-    private static string? FallbackName(uint vk) => FallbackNames.TryGetValue(vk, out string? name) ? name : null;
 
     private static readonly Dictionary<uint, string> FallbackNames = CreateFallbackNames();
 
@@ -158,7 +161,7 @@ public sealed record InputKey(InputKeyKind Kind, int VirtualKey)
             [0x6E] = "Num .",
             [0x6F] = "Num /",
             [0x90] = "Num-Taste",
-            [0x91] = "RollEN",
+            [0x91] = "Rollen",
             [0xA0] = "Umschalt links",
             [0xA1] = "Umschalt rechts",
             [0xA2] = "Strg links",

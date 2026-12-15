@@ -83,8 +83,8 @@ internal static class NativeMethods
     public static extern uint MapVirtualKey(uint uCode, uint uMapType);
 
     /// <summary>
-    /// Lokalisierter (deutscher) Name einer Taste. lParam: Bits 0–15 = Scan-Code,
-    /// Bit 24 = Extended-Bit (MapVirtualKey liefert beitschon korrekt zusammengesetzt).
+    /// Name einer Taste gemaess aktivem Tastaturlayout. Das lParam ist ein echtes
+    /// WM_KEYDOWN-lParam: Scan-Code in Bits 16-23, Extended-Kennzeichnung in Bit 24.
     /// </summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern int GetKeyNameText(int lParam, StringBuilder lpString, int nSize);
@@ -94,6 +94,10 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+    /// <summary>Fenster, das gerade Tastatureingaben empfängt (für "kein Klick ins eigene Fenster").</summary>
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
 
     /// <summary>Setzt System-Timer-Auflösung auf 1 ms (während des Klickens aktiv).</summary>
     [DllImport("winmm.dll")]
@@ -132,6 +136,7 @@ internal static class NativeMethods
     public const int WM_SYSKEYDOWN = 0x0104;
     public const int WM_SYSKEYUP = 0x0105;
 
+    public const int WM_MOUSEMOVE = 0x0200;
     public const int WM_LBUTTONDOWN = 0x0201;
     public const int WM_LBUTTONUP = 0x0202;
     public const int WM_LBUTTONDBLCLK = 0x0203;
