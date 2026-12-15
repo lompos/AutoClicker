@@ -1,0 +1,24 @@
+<Window x:Class="AutoClicker.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AutoClicker"
+        Height="720" Width="460"
+        MinHeight="480" MinWidth="400"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="14"
+        Background="{StaticResource WindowBackgroundBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}">
+
+    <!-- Platzhalter: Die echte Oberfläche (AN/AUS-Schalter, Karten) folgt in Schritt 4. -->
+    <Grid>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Text="AutoClicker"
+                       FontSize="28" FontWeight="SemiBold"
+                       HorizontalAlignment="Center"/>
+            <TextBlock Text="Grundgerüst – die Oberfläche folgt in Schritt 4."
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       Margin="0,10,0,0"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,11 @@
+# Build-Ordner
+bin/
+obj/
+publish/
+
+# Visual Studio
+.vs/
+*.user
+
+# Agent-Verzeichnis (Aufträge, Berichte)
+.agent/
