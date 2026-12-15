@@ -27,4 +27,7 @@ public sealed class AppSettings
 
     /// <summary>Letzte Fensterposition (senkrecht, geräteunabhängige Pixel), falls gespeichert.</summary>
     public double? WindowTop { get; set; }
+
+    /// <summary>Fenster immer im Vordergrund.</summary>
+    public bool AlwaysOnTop { get; set; }
 }

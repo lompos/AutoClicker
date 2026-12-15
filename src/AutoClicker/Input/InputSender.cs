@@ -111,9 +111,10 @@ public static class InputSender
         int vw = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXVIRTUALSCREEN);
         int vh = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYVIRTUALSCREEN);
 
-        // Ganzzahlrechnung; Werte außerhalb des Desktops laufen bei Windows mit.
-        int nx = ((x - vx) * 65535) / (vw - 1);
-        int ny = ((y - vy) * 65535) / (vh - 1);
+        // Rundung statt Abschneiden, jedes Ergebnis auf den gültigen Normierungsbereich
+        // 0–65535 begrenzt. Werte außerhalb des Desktops laufen bei Windows mit.
+        int nx = Math.Clamp((int)Math.Round((x - vx) * 65535.0 / (vw - 1)), 0, 65535);
+        int ny = Math.Clamp((int)Math.Round((y - vy) * 65535.0 / (vh - 1)), 0, 65535);
 
         Send(MouseInput(nx, ny, mouseData: 0,
             NativeMethods.MOUSEEVENTF_MOVE | NativeMethods.MOUSEEVENTF_ABSOLUTE | NativeMethods.MOUSEEVENTF_VIRTUALDESK));
@@ -142,15 +143,23 @@ public static class InputSender
     // ---------------------------------------------------------------------------
 
     /// <summary>
-    /// Tastatur-Ereignis im Scan-Code-Modus (<c>wVk = 0</c>, Scan-Code per
-    /// <see cref="NativeMethods.MapVirtualKey"/>, <c>KEYEVENTF_SCANCODE</c>):
-    /// funktioniert auch in Spielen, die virtuelle Codes ignorieren.
+    /// Tastatur-Ereignis: möglichst im Scan-Code-Modus (<c>wVk = 0</c>, Scan-Code per
+    /// <see cref="NativeMethods.MapVirtualKey"/>, <c>KEYEVENTF_SCANCODE</c>) – funktioniert
+    /// auch in Spielen, die virtuelle Codes ignorieren. Liefert
+    /// <see cref="NativeMethods.MapVirtualKey"/> keinen Scan-Code (0, z. B. bei Medien-,
+    /// Lautstärke- und Browsertasten), wird das Ereignis stattdessen mit
+    /// <c>wVk</c> = virtuellem Code, <c>wScan</c> = 0 und ohne <c>KEYEVENTF_SCANCODE</c>
+    /// gesendet. <c>KEYEVENTF_EXTENDEDKEY</c> und <c>KEYEVENTF_KEYUP</c> gelten in beiden Pfaden.
     /// </summary>
     private static void SendKey(int virtualKey, bool keyUp)
     {
         ushort scan = (ushort)(NativeMethods.MapVirtualKey((uint)virtualKey, NativeMethods.MAPVK_VK_TO_VSC) & 0xFF);
 
-        uint flags = NativeMethods.KEYEVENTF_SCANCODE;
+        // Ohne Scan-Code bleibt nur der virtuelle Code (Medien-/Systemtasten haben keinen).
+        bool useVirtualKey = scan == 0;
+        ushort vk = useVirtualKey ? (ushort)virtualKey : (ushort)0;
+
+        uint flags = useVirtualKey ? 0u : NativeMethods.KEYEVENTF_SCANCODE;
         if (InputKey.IsExtendedKey(virtualKey))
         {
             flags |= NativeMethods.KEYEVENTF_EXTENDEDKEY;
@@ -161,7 +170,7 @@ public static class InputSender
             flags |= NativeMethods.KEYEVENTF_KEYUP;
         }
 
-        Send(KeyInput(scan, flags));
+        Send(KeyInput(vk, scan, flags));
     }
 
     /// <summary>Sendet ein Maus-Ereignis ohne Positionsänderung (dx = dy = 0).</summary>
@@ -185,14 +194,19 @@ public static class InputSender
         },
     };
 
-    private static NativeMethods.INPUT KeyInput(ushort scan, uint flags) => new()
+    /// <summary>
+    /// Tastatur-INPUT bauen. Im Scan-Code-Pfad wird <paramref name="virtualKey"/> als 0
+    /// übergeben (dann entscheidet <c>KEYEVENTF_SCANCODE</c> in <paramref name="flags"/>);
+    /// ohne Scan-Code sendet der Aufrufer den virtuellen Code mit <paramref name="virtualKey"/>.
+    /// </summary>
+    private static NativeMethods.INPUT KeyInput(ushort virtualKey, ushort scan, uint flags) => new()
     {
         type = NativeMethods.INPUT_KEYBOARD,
         U = new NativeMethods.INPUTUNION
         {
             ki = new NativeMethods.KEYBDINPUT
             {
-                wVk = 0,
+                wVk = virtualKey,
                 wScan = scan,
                 dwFlags = flags,
                 time = 0,

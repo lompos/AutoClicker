@@ -24,7 +24,8 @@ public enum ClickerState
 /// aktiven Profils aus (Halten/Umschalten), überwacht die Not-Aus-Taste und erledigt die
 /// Tasten- und Positions-Erfassung für die Oberfläche.
 /// Der Handler läuft auf dem Hook-Thread und darf dort NIEMALS blockieren (Spezifikation,
-/// Punkt 8): keine Wartezeit, kein Dispatcher.Invoke, kein Datei-Zugriff. UI-Benachrichtigungen
+/// Punkt 8): keine Wartezeit, kein Dispatcher.Invoke, kein Datei-Zugriff, kein SendInput.
+/// UI-Benachrichtigungen
 /// gehen ausschließlich per <see cref="SynchronizationContext.Post"/> an den im Konstruktor
 /// gemerkten Kontext. Alle geschluckten Down-Ereignisse werden über <c>swallowUps</c> erinnert,
 /// damit kein zugehöriges Up an andere Programme durchrutscht (es wäre ein „Klick aus dem
@@ -73,6 +74,14 @@ public sealed class ClickerController : IDisposable
 
     /// <summary>Not-Aus-Taste (Standard F8), gilt auch bei Armed = false.</summary>
     private volatile InputKey _emergencyStopKey = InputKey.DefaultEmergencyStop;
+
+    /// <summary>
+    /// Verwaltete Thread-ID des Hook-Threads (0 = noch kein Hook-Ereignis gesehen). Wird vom
+    /// ersten Durchlauf von <see cref="HandleInput"/> gesetzt und von <see cref="EmergencyStop"/>
+    /// gelesen, um zu erkennen, ob der Not-Aus aus dem Hook-Callback kommt (dort ist SendInput
+    /// verboten, siehe <see cref="EmergencyStop"/>).
+    /// </summary>
+    private volatile int _hookThreadId;
 
     // Laufende Erfassung (CaptureKeyAsync/CapturePositionAsync): wird vom UI-Thread per
     // Interlocked.Exchange gesetzt, vom Hook-Thread per Volatile.Read gelesen und über
@@ -228,11 +237,27 @@ public sealed class ClickerController : IDisposable
     /// Stoppt sofort jedes Klicken, lässt alle gehaltenen Tasten los und stellt AN/AUS auf AUS.
     /// Auch von außen aufrufbar und mehrmals hintereinander harmlos aufrufbar;
     /// <see cref="EmergencyStopTriggered"/> und <see cref="StateChanged"/> laufen im UI-Kontext.
+    /// Sonderfall Hook-Thread: Der Not-Aus-Ruf aus dem Hook-Callback kann nicht synchron
+    /// loslassen, denn <see cref="ClickEngine.ReleaseAll"/> sendet Up-Ereignisse per SendInput,
+    /// das im Hook-Callback verboten ist. Deshalb wird das Loslassen in diesem Fall auf den
+    /// ThreadPool verlegt (Verzögerung: Mikrosekunden); von allen anderen Threads wird wie
+    /// bisher synchron losgelassen.
     /// </summary>
     public void EmergencyStop()
     {
-        _engine.Stop();
-        _engine.ReleaseAll();
+        _engine.Stop(); // signalisiert nur → auch im Hook-Callback erlaubt
+
+        if (Environment.CurrentManagedThreadId == _hookThreadId)
+        {
+            // Aufruf aus dem Hook-Callback: SendInput (ReleaseAll) darf nicht hier laufen,
+            // sonst hängt ggf. der Hook-Thread. Nachträgliches Loslassen auf dem ThreadPool.
+            ThreadPool.QueueUserWorkItem(_ => _engine.ReleaseAll());
+        }
+        else
+        {
+            _engine.ReleaseAll();
+        }
+
         _armed = false;
 
         PostEmergencyStopTriggered();
@@ -319,14 +344,20 @@ public sealed class ClickerController : IDisposable
     /// Prüft jedes vom Hook gemeldete Ereignis in fester Reihenfolge:
     /// 1) Up/Repeat aus <c>swallowUps</c> → schlucken;
     /// 2) laufende Erfassung → bedienen (sonstige Logik pausiert);
-    /// 3) Not-Aus-Taste → Not-Aus, immer geschluckt;
-    /// 4) nicht scharf → alles durchlassen;
-    /// 5) Auslöser des Profils → Engine starten/stoppen, ggf. schlucken;
-    /// 6) alles andere durchlassen.
+    /// 3) Maus-Ereignis über dem eigenen Fenster → durchlassen, nie als Auslöser auswerten;
+    /// 4) Not-Aus-Taste → Not-Aus, immer geschluckt;
+    /// 5) nicht scharf → alles durchlassen;
+    /// 6) Auslöser des Profils → Engine starten/stoppen, ggf. schlucken;
+    /// 7) alles andere durchlassen.
     /// Rückgabe true = Ereignis schlucken (Hook liefert es an kein anderes Programm mehr).
     /// </summary>
     private bool HandleInput(InputEvent ev)
     {
+        // Thread-ID des Hook-Threads merken (beide Hook-Callbacks laufen auf demselben Thread):
+        // EmergencyStop braucht sie, um SendInput im Hook-Thread zu vermeiden.
+        if (_hookThreadId == 0)
+            _hookThreadId = Environment.CurrentManagedThreadId;
+
         // (1) Zu einem zuvor geschluckten Down gehörige Ereignisse: Up schlucken und
         //     aus der Menge entfernen, Repeats weiter schlucken. Wichtig: Das Loslassen
         //     des Auslösers MUSS auch das hier geschluckte Up im Halten-Modus die Engine
@@ -349,7 +380,15 @@ public sealed class ClickerController : IDisposable
         if (session is not null)
             return HandleCaptureEvent(session, ev);
 
-        // (3) Not-Aus: funktioniert immer (auch bei Armed = false) und wird immer geschluckt.
+        // (3) Maus-Ereignis (Tasten UND Rad) über dem eigenen Fenster: wird nie als Auslöser
+        //     ausgewertet und nie geschluckt, damit die eigene Oberfläche immer bedienbar
+        //     bleibt (Spezifikation, Punkt 8). Wäre z. B. die linke Maustaste der Auslöser
+        //     und ihr Down über dem eigenen Fenster geschluckt, ließen sich keine Buttons
+        //     mehr anklicken. Tastatur-Ereignisse bleiben unberührt.
+        if ((ev.Key.IsMouseButton || ev.Key.IsWheel) && IsPointOverOwnWindow(ev.X, ev.Y))
+            return false;
+
+        // (4) Not-Aus: funktioniert immer (auch bei Armed = false) und wird immer geschluckt.
         if (ev.IsDown && ev.Key == _emergencyStopKey)
         {
             EmergencyStop();
@@ -357,11 +396,11 @@ public sealed class ClickerController : IDisposable
             return true;
         }
 
-        // (4) Nicht scharf → alles normal an die Programme durchlassen.
+        // (5) Nicht scharf → alles normal an die Programme durchlassen.
         if (!_armed)
             return false;
 
-        // (5) Auslöser des aktiven Profils.
+        // (6) Auslöser des aktiven Profils.
         var profile = _profile;
         if (profile is null || ev.Key != profile.Trigger)
             return false;
@@ -446,7 +485,7 @@ public sealed class ClickerController : IDisposable
 
     /// <summary>
     /// Loslassen des Auslösers im Halten-Modus stoppt die Engine. Wird von Regel 1 gebraucht,
-    /// weil das Up eines geschluckten Auslösers nie bis zur Auslöser-Behandlung (Regel 5)
+    /// weil das Up eines geschluckten Auslösers nie bis zur Auslöser-Behandlung (Regel 6)
     /// durchkommt. Ein Stopp im Nichts ist unkritisch (<see cref="ClickEngine.Stop"/> signalisiert nur).
     /// </summary>
     private void StopHoldModeIfTriggerUp(InputKey key)
@@ -458,6 +497,22 @@ public sealed class ClickerController : IDisposable
         ClickerMode mode = profile.Trigger.IsWheel ? WheelTriggerMode : profile.Mode;
         if (mode == ClickerMode.Hold)
             _engine.Stop();
+    }
+
+    /// <summary>
+    /// true, wenn der Bildschirmpunkt (echte Pixel) über dem eigenen Fenster liegt
+    /// (WindowFromPoint → GetAncestor(GA_ROOT), Spezifikation, Punkt 8). Ohne bekanntes
+    /// eigenes Fenster (<see cref="IntPtr.Zero"/>) immer false – dann gilt kein Punkt als
+    /// „über dem eigenen Fenster".
+    /// </summary>
+    private bool IsPointOverOwnWindow(int x, int y)
+    {
+        IntPtr own = OwnWindowHandle;
+        if (own == IntPtr.Zero)
+            return false;
+
+        IntPtr hwnd = NativeMethods.WindowFromPoint(new NativeMethods.POINT { X = x, Y = y });
+        return NativeMethods.GetAncestor(hwnd, NativeMethods.GA_ROOT) == own;
     }
 
     // ---------------------------------------------------------------------------

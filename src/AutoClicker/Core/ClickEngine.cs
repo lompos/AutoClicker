@@ -148,7 +148,7 @@ public sealed class ClickEngine : IDisposable
     /// Startet eine Klick-Sitzung mit einer KOPIE des Profils: erster Klick sofort, danach im
     /// Intervall. Läuft bereits eine Sitzung, wird der Aufruf ignoriert; nach einem Stopp ist
     /// der Start sofort wieder möglich. Blockiert nicht: es wird nur das Profil kopiert, die
-    /// Signale gesetzt und der Engine-Thread geweckt (beim ersten Aufruf erzeugt).
+    /// Signale gesetzt und der Engine-Thread geweckt (beim ersten Aufruf erzeugt und gestartet).
     /// Nach <see cref="Dispose"/>: <see cref="ObjectDisposedException"/>.
     /// </summary>
     public void Start(ClickerProfile profile)
@@ -177,14 +177,24 @@ public sealed class ClickEngine : IDisposable
                         Name = "ClickEngine",
                     };
                     _thread = thread;
+                    try
+                    {
+                        thread.Start(); // neu erzeugter Thread muss SOFORT gestartet werden
+                    }
+                    catch
+                    {
+                        _thread = null; // Start fehlgeschlagen → kein toter Thread-Zeiger im Feld
+                        throw;
+                    }
                 }
 
-                // Weck-Signal erst setzen, wenn der Thread auf jeden Fall existiert.
+                // Weck-Signal erst setzen, wenn der Thread auf jeden Fall existiert und läuft.
                 _start.Set();
             }
             catch
             {
-                // Konnte der Thread nicht erzeugt werden → sauberen Zustand zurücklassen.
+                // Konnte der Thread nicht erzeugt oder gestartet werden → sauberen Zustand
+                // zurücklassen, damit Start() erneut versucht werden kann.
                 _snapshot = null;
                 _isRunning = false;
                 throw;
