@@ -74,22 +74,26 @@
                     <TextBlock Text="Profil" Style="{StaticResource SectionHeader}"/>
                     <Grid Margin="0,4,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*" MinWidth="120"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ComboBox x:Name="ProfileBox" MinWidth="160" VerticalAlignment="Center"
+                        <ComboBox x:Name="ProfileBox" HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Center"
                                   SelectionChanged="ProfileBox_SelectionChanged"/>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
-                            <Button x:Name="NewProfileButton" Content="Neu"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Click="NewProfileButton_Click"/>
-                            <Button x:Name="RenameProfileButton" Content="Umbenennen"
-                                    Style="{StaticResource SecondaryButton}" Margin="6,0,0,0"
-                                    Click="RenameProfileButton_Click"/>
-                            <Button x:Name="DeleteProfileButton" Content="Löschen"
-                                    Style="{StaticResource DangerButton}" Margin="6,0,0,0"
-                                    Click="DeleteProfileButton_Click"/>
-                        </StackPanel>
+                        <Button x:Name="NewProfileButton" Grid.Column="1" Content="Neu"
+                                Margin="6,0,0,0" VerticalAlignment="Center"
+                                Style="{StaticResource SecondaryButton}"
+                                Click="NewProfileButton_Click"/>
+                        <Button x:Name="RenameProfileButton" Grid.Column="2" Content="Umbenennen"
+                                Margin="6,0,0,0" VerticalAlignment="Center"
+                                Style="{StaticResource SecondaryButton}"
+                                Click="RenameProfileButton_Click"/>
+                        <Button x:Name="DeleteProfileButton" Grid.Column="3" Content="Löschen"
+                                Margin="6,0,0,0" VerticalAlignment="Center"
+                                Style="{StaticResource DangerButton}"
+                                Click="DeleteProfileButton_Click"/>
                     </Grid>
                 </StackPanel>
             </Border>
