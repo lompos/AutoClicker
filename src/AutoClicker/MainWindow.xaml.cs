@@ -4,8 +4,10 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using AutoClicker.Core;
 using AutoClicker.Input;
@@ -49,6 +51,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // Zielhoehe fuer 1080p mit 125-150 % Skalierung: vom Arbeitsbereich (inkl. Taskleiste)
+        // 40 px frei lassen, aber nie hoeher als 780 und nie unter MinHeight.
+        Height = Math.Clamp(SystemParameters.WorkArea.Height - 40, MinHeight, 780);
 
         _settings = SettingsStore.Load();
         _controller = new ClickerController(); // im UI-Thread: merkt sich den UI-Kontext
@@ -214,22 +220,23 @@ public partial class MainWindow : Window
     // Fenster-Lebenszyklus
     // ---------------------------------------------------------------------------
 
-    /// <summary>Fensterposition wiederherstellen, falls sie noch (annähernd) im sichtbaren Bereich liegt.</summary>
+    /// <summary>
+    /// Fensterposition wiederherstellen – nur wenn das Fenster mit der aktuellen Groesse
+    /// (Hoehe wird im Constructor an den Arbeitsbereich angepasst) vollstaendig im
+    /// Arbeitsbildschirm liegt; sonst wie beim ersten Start zentriert.
+    /// </summary>
     private void RestoreWindowPosition()
     {
         if (_settings.WindowLeft is not double left || _settings.WindowTop is not double top)
             return; // CenterScreen bleibt eingestellt
 
-        const double margin = 50;
-        double vl = SystemParameters.VirtualScreenLeft;
-        double vt = SystemParameters.VirtualScreenTop;
-        double vw = SystemParameters.VirtualScreenWidth;
-        double vh = SystemParameters.VirtualScreenHeight;
-
-        bool visible = left > vl - margin && left < vl + vw - 2 * margin
-            && top > vt - margin && top < vt + vh - 2 * margin;
-        if (!visible)
-            return; // außerhalb → wie beim ersten Start zentriert
+        Rect work = SystemParameters.WorkArea;
+        const double tolerance = 0.5; // Rundung bei DPI-Umrechnung
+        bool fits = left >= work.Left - tolerance && top >= work.Top - tolerance
+            && left + Width <= work.Right + tolerance
+            && top + Height <= work.Bottom + tolerance;
+        if (!fits)
+            return; // nicht vollstaendig sichtbar → wie beim ersten Start zentriert
 
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = left;
@@ -271,6 +278,54 @@ public partial class MainWindow : Window
 
         _controller.CancelCapture(); // laufende Erfassung mit null beenden
         _controller.Dispose();
+    }
+
+    // ---------------------------------------------------------------------------
+    // Mausrad: scrollt die Seite immer weiter
+    // ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// TextBoxen, geschlossene ComboBoxen und Slider wuerden das Mausrad selbst schlucken
+    /// (Ziffern blaettern, Eintrag wechseln, Wert aendern) – die Seite soll dort trotzdem
+    /// scrollen. Eine Raste (Delta 120) scrollt etwa 48 px. Eine offene ComboBox darf ihr
+    /// Popup weiterhin normal scrollen (eigener Visual-Tree, kommt hier gar nicht an).
+    /// </summary>
+    private void PageScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled)
+            return;
+
+        // Vom Ereignisursprung aufwaerts suchen: steckt ein "Rad-Schlucker" in der Seite?
+        DependencyObject? current = e.OriginalSource as DependencyObject;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, PageScroll))
+                return; // Seite erreicht, nichts im Weg -> WPF scrollt wie ueblich
+
+            bool pageShouldScroll = current switch
+            {
+                TextBox => true,
+                Slider => true,
+                ComboBox box => !box.IsDropDownOpen,
+                _ => false,
+            };
+            if (pageShouldScroll)
+            {
+                PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset - e.Delta * 0.4);
+                e.Handled = true;
+                return;
+            }
+
+            current = GetVisualOrLogicalParent(current);
+        }
+    }
+
+    /// <summary>Eltern-Knoten eines Visuals oder eines Content-Elements (z. B. Run in einem TextBlock).</summary>
+    private static DependencyObject? GetVisualOrLogicalParent(DependencyObject element)
+    {
+        if (element is Visual or Visual3D)
+            return VisualTreeHelper.GetParent(element);
+        return (element as FrameworkContentElement)?.Parent;
     }
 
     // ---------------------------------------------------------------------------

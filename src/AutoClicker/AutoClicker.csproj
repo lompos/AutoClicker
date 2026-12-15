@@ -10,6 +10,38 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <!-- Datei-Metadaten (Exe-Eigenschaften im Explorer) -->
+  <PropertyGroup>
+    <Product>AutoClicker</Product>
+    <Company>AutoClicker</Company>
+    <Description>AutoClicker für Windows – Mausklicks und Tastatureingaben automatisieren, mit Auslöser-Taste, Halten/Umschalten-Modus und Not-Aus.</Description>
+    <Copyright>© 2026 AutoClicker</Copyright>
+    <FileVersion>1.0.0</FileVersion>
+    <AssemblyVersion>1.0.0</AssemblyVersion>
+  </PropertyGroup>
+
+  <!-- Veröffentlichungs-Einstellungen: gelten NUR bei Release/Publish
+       (publish.ps1 nutzt -c Release). Ein normales dotnet build (Debug)
+       bekommt RuntimeIdentifier/SelfContained/PublishSingleFile NICHT gesetzt. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- app.ico zusaendlich als WPF-Ressource, damit das Fenster sein Icon
+         per pack-URI (pack://application:,,,/Assets/app.ico) setzen kann. -->
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
 
 </Project>

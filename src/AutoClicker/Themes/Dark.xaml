@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
     <!-- ================================================================ -->
     <!-- AutoClicker – Dark Mode: Farben und Styles                       -->
@@ -451,7 +452,8 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <!-- feste Pfeil-Spalte: Inhalt bekommt nie einen Abzug vom Pfeil -->
+                                <ColumnDefinition Width="28"/>
                             </Grid.ColumnDefinitions>
 
                             <!-- ganzflaechiger, transparenter Toggle-Button -->
@@ -465,8 +467,8 @@
                                                   Stroke="{StaticResource SubtleTextBrush}"
                                                   StrokeThickness="1.6" StrokeStartLineCap="Round"
                                                   StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  Margin="0,0,12,0"/>
+                                                  HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                  Margin="0,0,10,0"/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
@@ -480,13 +482,22 @@
                                 </ToggleButton.Template>
                             </ToggleButton>
 
-                            <!-- ausgewaehlter Eintrag -->
+                            <!-- ausgewaehlter Eintrag: bleibt linksbuendig und bekommt rechts
+                                 nie einen Abzug von der festen 28-px-Pfeilspalte.
+                                 Hinweis: ContentPresenter hat keine eigene TextTrimming-Eigen-
+                                 schaft -> implizites Daten-Template fuer Strings mit TextBlock. -->
                             <ContentPresenter x:Name="selectionSite" Grid.Column="0" IsHitTestVisible="False"
                                               Margin="{TemplateBinding Padding}"
-                                              VerticalAlignment="Center" HorizontalAlignment="Left"
+                                              VerticalAlignment="Center" HorizontalAlignment="Stretch"
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}">
+                                <ContentPresenter.Resources>
+                                    <DataTemplate DataType="{x:Type sys:String}">
+                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
 
                             <!-- nur fuer IsEditable=True relevant -->
                             <TextBox x:Name="PART_EditableTextBox" Grid.Column="0"
