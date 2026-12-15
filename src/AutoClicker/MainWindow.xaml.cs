@@ -221,22 +221,29 @@ public partial class MainWindow : Window
     // ---------------------------------------------------------------------------
 
     /// <summary>
-    /// Fensterposition wiederherstellen – nur wenn das Fenster mit der aktuellen Groesse
-    /// (Hoehe wird im Constructor an den Arbeitsbereich angepasst) vollstaendig im
-    /// Arbeitsbildschirm liegt; sonst wie beim ersten Start zentriert.
+    /// Fensterposition wiederherstellen – übernommen, wenn die Titelleiste sichtbar ist,
+    /// also ein 200×40-Rechteck oben links am gespeicherten Ort vollständig im virtuellen
+    /// Bildschirm (alle Monitore) liegt. Sonst wie beim ersten Start zentriert.
     /// </summary>
     private void RestoreWindowPosition()
     {
         if (_settings.WindowLeft is not double left || _settings.WindowTop is not double top)
             return; // CenterScreen bleibt eingestellt
 
-        Rect work = SystemParameters.WorkArea;
+        // Virtueller Bildschirm = Gesamte aller Monitore, in WPF-Einheiten.
+        double vsLeft = SystemParameters.VirtualScreenLeft;
+        double vsTop = SystemParameters.VirtualScreenTop;
+        double vsRight = vsLeft + SystemParameters.VirtualScreenWidth;
+        double vsBottom = vsTop + SystemParameters.VirtualScreenHeight;
+
         const double tolerance = 0.5; // Rundung bei DPI-Umrechnung
-        bool fits = left >= work.Left - tolerance && top >= work.Top - tolerance
-            && left + Width <= work.Right + tolerance
-            && top + Height <= work.Bottom + tolerance;
-        if (!fits)
-            return; // nicht vollstaendig sichtbar → wie beim ersten Start zentriert
+        // Titelleiste (200×40 oben links) muss komplett auf einem Monitor liegen,
+        // damit das Fenster sicher wieder gegriffen werden kann.
+        bool titleBarVisible = left >= vsLeft - tolerance && top >= vsTop - tolerance
+            && left + 200 <= vsRight + tolerance
+            && top + 40 <= vsBottom + tolerance;
+        if (!titleBarVisible)
+            return; // Titelleiste nicht sichtbar → wie beim ersten Start zentriert
 
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = left;
